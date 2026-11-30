@@ -18,7 +18,7 @@
 需要 **AstrBot 4.16 至 4.x**。在 AstrBot 管理面板的插件页选择通过链接安装，粘贴下方仓库地址。安装成功后，发送 `/日报` 即可。默认设置无需申请 API Key，也无需配置浏览器渲染服务。
 
 ```text
-https://github.com/Whereis-Alice/astrbot_plugin_misaki_daily
+https://github.com/Whereis-Alice/astrbot_plugin_misaki_daily_nova
 ```
 
 | 命令 | 用途 |
@@ -36,9 +36,9 @@ https://github.com/Whereis-Alice/astrbot_plugin_misaki_daily
 2. 打开插件设置，把返回值逐项添加到「接收推送的群聊会话标识」。完整形式类似 `onebot-main:GroupMessage:123456789`，请复制机器人返回的实际值。
 3. 填写时区和每日推送时间，然后启用「群聊定时推送」并保存。默认时区为 `Asia/Shanghai`，时间为 `08:00`。
 
-每个会话标识每天只尝试推送一次，每个目标群填一项即可。到点时请保持 AstrBot 和对应平台在线。发送超时会留下日志，避免平台已经接收时再发一份。若适配器支持主动文字但限制主动图片，可将「推送格式」设为「文字」。主动发送能力取决于 AstrBot 平台适配器，例如 QQ 官方机器人对主动发送有额外限制。
+每个会话标识每天只尝试推送一次，每个目标群填一项即可。启动或热重载时，距计划时间不超过 10 分钟的日报会补发给尚未尝试推送的群。发送超时会留下日志，避免平台已经接收时再发一份。若适配器支持主动文字但限制主动图片，可将「推送格式」设为「文字」。主动发送能力取决于 AstrBot 平台适配器，例如 QQ 官方机器人对主动发送有额外限制。
 
-AI 问候默认关闭。开启后采用 **AstrBot 全局默认人格**的系统提示词，根据日期和节日写一句问候。模型可单独指定，留空时使用目标会话的聊天模型。问候不读取群聊历史，模型调用失败时使用固定问候。
+AI 问候默认关闭。开启后沿用 **AstrBot 在目标群生效的人格**，按会话强制人格、当前对话分支、配置里的默认人格依次解析，并使用该人格的系统提示词和预设对话示例。显式禁用人格的会话按该设置生成。模型可单独指定，留空时使用目标会话的聊天模型。问候只使用日期、节日和人格设定。模型调用失败时使用固定问候。
 
 ## 栏目和数据源
 
@@ -75,4 +75,4 @@ AI 问候默认关闭。开启后采用 **AstrBot 全局默认人格**的系统�
 - 刊头使用 Noto Serif SC 的两字子集，依据 SIL Open Font License 1.1 分发。[刊头字体许可](assets/OFL-DailyMasthead.txt)
 - 美咲日报是非官方插件。鸢泽美咲出自 sprite 的游戏《苍之彼方的四重奏》，角色相关权利归原权利人。[官方角色页](https://sprite.net/characters/misaki) · [二次创作指南](https://sprite.net/pages/guidelines)
 
-遇到异常时，欢迎附上 AstrBot 版本、适配器名称、执行的命令和相关日志。发布前请从日志里移除令牌、群聊标识和代理账号。[提交 Issue](https://github.com/Whereis-Alice/astrbot_plugin_misaki_daily/issues/new)
+遇到异常时，欢迎附上 AstrBot 版本、适配器名称、执行的命令和相关日志。发布前请从日志里移除令牌、群聊标识和代理账号。[提交 Issue](https://github.com/Whereis-Alice/astrbot_plugin_misaki_daily_nova/issues/new)

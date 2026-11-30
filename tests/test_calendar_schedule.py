@@ -1,9 +1,9 @@
 import unittest
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from calendar_data import build_calendar
-from schedule import group_origins, next_run
+from schedule import group_origins, next_run, next_run_with_grace
 
 
 class CalendarTests(unittest.TestCase):
@@ -49,6 +49,20 @@ class CalendarTests(unittest.TestCase):
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_restart_recovers_an_occurrence_across_midnight_within_grace(self):
+        zone = ZoneInfo("Asia/Shanghai")
+        at = time(23, 55)
+        now = datetime(2026, 12, 2, 0, 5, tzinfo=zone)
+        window = timedelta(minutes=10)
+        self.assertEqual(
+            next_run_with_grace(now, at, window),
+            datetime(2026, 12, 1, 23, 55, tzinfo=zone),
+        )
+        self.assertEqual(
+            next_run_with_grace(now + timedelta(seconds=1), at, window),
+            datetime(2026, 12, 2, 23, 55, tzinfo=zone),
+        )
+
     def test_local_time_is_strictly_in_the_future(self):
         zone = ZoneInfo("Asia/Shanghai")
         at = time(8, 30)

@@ -96,7 +96,7 @@
     "type": "bool",
     "description": "在定时推送中加入 AI 问候",
     "default": false,
-    "hint": "每个目标分别调用聊天模型，使用 AstrBot 全局默认人格、日期和节日提示。"
+    "hint": "为每个群按 AstrBot 当前生效的人格、日期和节日生成问候。模型失败时使用固定问候。"
   },
   "greeting_provider_id": {
     "type": "string",

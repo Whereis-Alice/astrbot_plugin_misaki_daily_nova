@@ -19,6 +19,12 @@ def next_run(now: datetime, at: time) -> datetime:
         day += timedelta(days=1)
 
 
+def next_run_with_grace(now: datetime, at: time, window: timedelta) -> datetime:
+    """Include a recent occurrence when the scheduler starts or reloads."""
+    earliest = now.astimezone(UTC) - window - timedelta(microseconds=1)
+    return next_run(earliest.astimezone(now.tzinfo), at)
+
+
 def group_origins(values: list[str]) -> tuple[str, ...]:
     """Return distinct AstrBot GroupMessage origins in configuration order."""
     origins = {}

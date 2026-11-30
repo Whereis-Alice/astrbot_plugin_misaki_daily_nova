@@ -15,8 +15,9 @@ from astrbot.api.star import Context, Star, StarTools
 
 from .calendar_data import build_calendar
 from .card import render_card, render_text_pages
+from .greeting import generate_greeting
 from .portrait import load_portrait
-from .schedule import group_origins, next_run
+from .schedule import group_origins, next_run, next_run_with_grace
 from .sources import DailySources
 
 _DEFAULT_ZONE = "Asia/Shanghai"
@@ -183,7 +184,7 @@ class MisakiDailyPlugin(Star):
             return image
 
     async def _run_schedule(self, at: time, groups: tuple[str, ...]) -> None:
-        run_at = next_run(datetime.now(self.zone), at)
+        run_at = next_run_with_grace(datetime.now(self.zone), at, _DELIVERY_WINDOW)
         while True:
             now = datetime.now(self.zone)
             delay = (
@@ -258,31 +259,5 @@ class MisakiDailyPlugin(Star):
                 logger.warning("[美咲日报] 推送失败（%s）", type(exc).__name__)
 
     async def _greeting(self, origin: str, report: dict) -> str:
-        day = report["day"].isoformat()
-        upcoming = report["calendar"]["festivals"]
-        festival = next(
-            (item["name"] for item in upcoming if item["days_left"] == 0), "无"
-        )
-        try:
-            async with asyncio.timeout(8):
-                provider = str(self.config.get("greeting_provider_id", "")).strip()
-                if not provider:
-                    provider = await self.context.get_current_chat_provider_id(origin)
-                if provider:
-                    persona = (
-                        await self.context.persona_manager.get_default_persona_v3()
-                    )
-                    result = await self.context.llm_generate(
-                        chat_provider_id=provider,
-                        system_prompt=persona.get("prompt") or None,
-                        prompt=f"今天是 {day}，今日节日或周末提示为：{festival}。"
-                        "为中文群聊的《美咲日报》写一句友好的简短招呼，50 字以内。仅输出这句话，不加引号。",
-                    )
-                    greeting = " ".join((result.completion_text or "").split()).strip(
-                        "\"'“”"
-                    )
-                    if 0 < len(greeting) <= 50:
-                        return greeting.replace("@", "＠")
-        except Exception as exc:  # noqa: BLE001 - Providers can raise their own exception types.
-            logger.debug("[美咲日报] AI 问候降级（%s）", type(exc).__name__)
-        return "今天的美咲日报送到了，请查收。"
+        provider_id = str(self.config.get("greeting_provider_id") or "").strip()
+        return await generate_greeting(self.context, origin, report, provider_id)
