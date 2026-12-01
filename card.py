@@ -17,6 +17,8 @@ CONTENT_W = WIDTH - 2 * CONTENT_X
 GAP = 16
 PANEL_PAD = 30
 PANEL_BODY = 87
+CALENDAR_ROW_HEIGHT = 49
+CALENDAR_ROW_GAP = 9
 INK = "#203339"
 MUTED = "#56666E"
 RULE = "#DCE7E8"
@@ -209,14 +211,17 @@ def _countdown(item: dict) -> str:
     return "今天" if item["days_left"] == 0 else f"{item['days_left']} 天后"
 
 
-def _calendar(festivals: list[dict]) -> Image.Image:
-    columns = min(3, len(festivals))
-    tile_gap = 13
-    tile_width = (CONTENT_W - 2 * PANEL_PAD - (columns - 1) * tile_gap) // columns
-    tile_height = 65
+def _calendar(
+    festivals: list[dict], width: int = CONTENT_W, *, min_height: int = 0
+) -> Image.Image:
+    compact = width < CONTENT_W
+    columns = 1 if compact else min(3, len(festivals))
+    tile_gap = CALENDAR_ROW_GAP if compact else 13
+    tile_width = (width - 2 * PANEL_PAD - (columns - 1) * tile_gap) // columns
+    tile_height = CALENDAR_ROW_HEIGHT if compact else 65
     rows = (len(festivals) + columns - 1) // columns
     height = PANEL_BODY + rows * (tile_height + tile_gap) + 17
-    image, draw = _frame("calendar", CONTENT_W, height)
+    image, draw = _frame("calendar", width, max(height, min_height))
     accent, tint = PALETTES["calendar"]
     for index, item in enumerate(festivals):
         row, column = divmod(index, columns)
@@ -229,10 +234,11 @@ def _calendar(festivals: list[dict]) -> Image.Image:
             fill=accent if today else tint,
         )
         color = "#FFFFFF" if today else accent
-        _text(draw, (x + 16, y + 32), item["name"], 24, color, anchor="lm", weight=1)
+        center = y + tile_height // 2
+        _text(draw, (x + 16, center), item["name"], 24, color, anchor="lm", weight=1)
         _text(
             draw,
-            (x + tile_width - 16, y + 33),
+            (x + tile_width - 16, center + 1),
             _countdown(item),
             21,
             color,
@@ -250,13 +256,19 @@ def _headline_rows(
     ]
 
 
-def _list_panel(key: str, section: dict) -> Image.Image:
+def _list_panel(
+    key: str, section: dict, width: int = CONTENT_W, *, min_height: int = 0
+) -> Image.Image:
     hot = key == "hot"
     marker = 51 if hot else 27
     size, line_height, spacing = 26, 37, 19
-    rows = _headline_rows(section, CONTENT_W, size, marker, limit=4)
-    height = PANEL_BODY + sum(len(row) * line_height + spacing for row in rows) + 15
-    image, draw = _frame(key, CONTENT_W, height if rows else 144, section["source"])
+    rows = _headline_rows(section, width, size, marker, limit=4)
+    height = (
+        PANEL_BODY + sum(len(row) * line_height + spacing for row in rows) + 15
+        if rows
+        else 144
+    )
+    image, draw = _frame(key, width, max(height, min_height), section["source"])
     if not rows:
         _text(
             draw,
@@ -288,7 +300,7 @@ def _list_panel(key: str, section: dict) -> Image.Image:
             y += line_height
         if index < len(rows) - 1:
             draw.line(
-                _pixels(PANEL_PAD + marker, y + 3, CONTENT_W - PANEL_PAD, y + 3),
+                _pixels(PANEL_PAD + marker, y + 3, width - PANEL_PAD, y + 3),
                 fill=RULE,
                 width=RENDER_SCALE,
             )
@@ -509,34 +521,55 @@ def render_card(report: dict, portrait: Image.Image | None = None) -> bytes:
     """Render a daily edition as a local JPEG with a layered gradient layout."""
     festivals = report["calendar"]["festivals"]
     sections = report["sections"]
-    panels = []
-    if festivals:
-        panels.append(_calendar(festivals))
-    if "hot" in sections:
-        panels.append(_list_panel("hot", sections["hot"]))
+    rows = []
+    hot = sections.get("hot")
+    if festivals and hot is not None:
+        calendar_width = round((CONTENT_W - GAP) * 0.4)
+        hot_width = CONTENT_W - GAP - calendar_width
+        calendar_height = (
+            PANEL_BODY + len(festivals) * (CALENDAR_ROW_HEIGHT + CALENDAR_ROW_GAP) + 17
+        )
+        hot_panel = _list_panel("hot", hot, hot_width, min_height=calendar_height)
+        rows.append(
+            (
+                _calendar(
+                    festivals,
+                    calendar_width,
+                    min_height=hot_panel.height // RENDER_SCALE,
+                ),
+                hot_panel,
+            )
+        )
+    elif festivals:
+        rows.append((_calendar(festivals),))
+    elif hot is not None:
+        rows.append((_list_panel("hot", hot),))
     if "anime" in sections:
-        panels.append(
-            _anime_panel(sections["anime"], report.get("show_anime_covers", True))
+        rows.append(
+            (_anime_panel(sections["anime"], report.get("show_anime_covers", True)),)
         )
     for key in ("news", "tech"):
         if key in sections:
-            panels.append(_list_panel(key, sections[key]))
+            rows.append((_list_panel(key, sections[key]),))
     for key in ("quote", "word"):
         if key in sections:
-            panels.append(_feature(key, sections[key]))
+            rows.append((_feature(key, sections[key]),))
 
     hero = _masthead(report, portrait)
     gap = GAP * RENDER_SCALE
     inset = CONTENT_X * RENDER_SCALE
-    height = 2 * inset + hero.height + sum(panel.height + gap for panel in panels)
+    height = 2 * inset + hero.height + sum(row[0].height + gap for row in rows)
     canvas = _gradient("RGB", (WIDTH * RENDER_SCALE, height), "#DDEFEA", "#E8E2F1")
     _glow(canvas, (-420, -390, 1570, 1810), "#A1E4D7", 118)
     _glow(canvas, (287, height // RENDER_SCALE - 1320, 1300, 1580), "#D0BEF2", 122)
     canvas.paste(hero, (inset, inset), hero.getchannel("A"))
     y = inset + hero.height + gap
-    for panel in panels:
-        canvas.paste(panel, (inset, y), panel.getchannel("A"))
-        y += panel.height + gap
+    for row in rows:
+        x = inset
+        for panel in row:
+            canvas.paste(panel, (x, y), panel.getchannel("A"))
+            x += panel.width + gap
+        y += row[0].height + gap
 
     if height > MAX_IMAGE_HEIGHT:
         # Telegram photos require width plus height to stay within 10,000 pixels.

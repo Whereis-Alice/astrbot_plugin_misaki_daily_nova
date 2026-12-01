@@ -1,12 +1,13 @@
 import unittest
 from datetime import date
 from io import BytesIO
+from unittest.mock import patch
 
 from PIL import Image
 from PIL.JpegImagePlugin import get_sampling
 
 from calendar_data import build_calendar
-from card import render_card, render_text_pages
+from card import CONTENT_W, GAP, RENDER_SCALE, _frame, render_card, render_text_pages
 
 
 def sample_report():
@@ -43,6 +44,45 @@ def sample_report():
 
 
 class CardTests(unittest.TestCase):
+    def test_calendar_and_hot_share_a_row_or_fill_the_available_width(self):
+        report = sample_report()
+        festivals = report["calendar"]["festivals"]
+        hot = report["sections"]["hot"]
+        base = {
+            **report,
+            "calendar": {**report["calendar"], "festivals": []},
+            "sections": {},
+        }
+        with Image.open(BytesIO(render_card(base))) as image:
+            base_height = image.height
+        layouts = (
+            (festivals, {"hot": hot}, ("calendar", "hot")),
+            (festivals, {}, ("calendar",)),
+            ([], {"hot": hot}, ("hot",)),
+        )
+        for days, sections, keys in layouts:
+            with (
+                self.subTest(sections=keys),
+                patch("card._frame", wraps=_frame) as frame,
+            ):
+                edition = {
+                    **base,
+                    "calendar": {**base["calendar"], "festivals": days},
+                    "sections": sections,
+                }
+                result = render_card(edition)
+                bounds = [call.args[:3] for call in frame.call_args_list]
+                self.assertCountEqual((key for key, _, _ in bounds), keys)
+                self.assertEqual(
+                    sum(width for _, width, _ in bounds) + GAP * (len(keys) - 1),
+                    CONTENT_W,
+                )
+                self.assertEqual(len({height for _, _, height in bounds}), 1)
+                with Image.open(BytesIO(result)) as image:
+                    self.assertEqual(
+                        image.height, base_height + (bounds[0][2] + GAP) * RENDER_SCALE
+                    )
+
     def test_render_without_a_portrait_keeps_the_image_available(self):
         report = sample_report()
         result = render_card(report)
