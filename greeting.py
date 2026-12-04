@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import asyncio
 from copy import deepcopy
+from importlib import import_module
+from inspect import signature
 from typing import TYPE_CHECKING
 
 from astrbot.api import logger, sp
-from astrbot.core.astr_main_agent_resources import CHATUI_SPECIAL_DEFAULT_PERSONA_PROMPT
 
 if TYPE_CHECKING:
     from astrbot.api.star import Context
@@ -15,9 +16,28 @@ if TYPE_CHECKING:
 _FALLBACK_GREETING = "今天的美咲日报送到了，请查收。"
 
 
-async def _persona_inputs(
-    context: Context, origin: str
-) -> tuple[str | None, list[Message] | None]:
+def _webchat_default_prompt() -> str | None:
+    # The built-in WebChat prompt moved in AstrBot 4.30 and only WebChat uses it.
+    for path in (
+        "astrbot.core.astr_agent_runtime.main_agent.persona",
+        "astrbot.core.astr_main_agent_resources",
+    ):
+        try:
+            module = import_module(path)
+        except ModuleNotFoundError as exc:
+            if exc.name is None or not (
+                exc.name == path or path.startswith(exc.name + ".")
+            ):
+                raise
+            continue
+        if prompt := getattr(module, "CHATUI_SPECIAL_DEFAULT_PERSONA_PROMPT", None):
+            return prompt
+    return None
+
+
+async def _resolve_legacy_persona(
+    context: Context, origin: str, platform_name: str
+) -> tuple[dict | None, bool]:
     conversations = context.conversation_manager
     conversation_id = await conversations.get_curr_conversation_id(origin)
     conversation = (
@@ -27,8 +47,6 @@ async def _persona_inputs(
     )
     conversation_persona = conversation.persona_id if conversation else None
     provider_settings = context.get_config(origin).get("provider_settings", {})
-    platform = context.get_platform_inst(origin.split(":", 1)[0])
-    platform_name = platform.meta().name if platform else ""
     manager = context.persona_manager
     resolve = getattr(manager, "resolve_selected_persona", None)
 
@@ -55,12 +73,34 @@ async def _persona_inputs(
         )
         use_webchat_default = platform_name == "webchat" and persona_id != "[%None]"
 
+    return persona, use_webchat_default
+
+
+async def _persona_inputs(
+    context: Context, origin: str
+) -> tuple[str | None, list[Message] | None]:
+    platform = context.get_platform_inst(origin.split(":", 1)[0])
+    platform_name = platform.meta().name if platform else ""
+    resolve = getattr(context.persona_manager, "resolve_selected_persona", None)
+    if (
+        resolve is not None
+        and "conversation_persona_id" not in signature(resolve).parameters
+    ):
+        # AstrBot 4.30+ resolves persona overrides from the effective session config.
+        _, persona, use_webchat_default = await resolve(
+            umo=origin, platform_name=platform_name
+        )
+    else:
+        persona, use_webchat_default = await _resolve_legacy_persona(
+            context, origin, platform_name
+        )
+
     if persona:
         return persona.get("prompt") or None, deepcopy(
             persona.get("_begin_dialogs_processed") or None
         )
     if use_webchat_default:
-        return CHATUI_SPECIAL_DEFAULT_PERSONA_PROMPT, None
+        return _webchat_default_prompt(), None
     return None, None
 
 
